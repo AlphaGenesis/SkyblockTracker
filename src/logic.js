@@ -301,22 +301,57 @@
     const abs = [0, 2, 4].reduce((s, i) => s + Math.abs(parseInt(hex.slice(i, i + 2), 16) - parseInt(best.hex.slice(i, i + 2), 16)), 0); // summed RGB difference
     return { name: best.name, hex: best.hex, dE: best.dE, abs, tier: hexTier(best.dE), fade: best.fade };
   };
-  // Closest target or fade whose name contains q ("superior"), if the hex is within T2 of it; else null.
-  const searchHex = (hex, q, targets, fades) => {
-    let best = null;
-    for (const [map, fade] of [[targets, false], [fades, true]]) for (const [name, t] of Object.entries(map)) {
-      if (!name.toLowerCase().includes(q)) continue;
-      const dE = deltaE(hex, t);
-      if (dE <= 5 && (!best || dE < best.dE)) best = { name, hex: t, dE, fade };
-    }
-    if (!best) return null;
-    const abs = [0, 2, 4].reduce((s, i) => s + Math.abs(parseInt(hex.slice(i, i + 2), 16) - parseInt(best.hex.slice(i, i + 2), 16)), 0);
-    return { ...best, abs, tier: hexTier(best.dE) };
-  };
   // Lines for a sales post where every column starts at the same place (needs a monospace font, like a Discord code block).
   const exportLines = (rows) => {
     const nw = Math.max(0, ...rows.map((r) => r.name.length)), tw = Math.max(0, ...rows.map((r) => r.top.length));
     return rows.map((r) => `${r.name.padEnd(nw)} | #${r.hex} | Top: ${r.top.padEnd(tw)} | ΔE: ${r.dE.toFixed(2).padStart(5)} | Abs: ${r.abs}`).join('\n');
+  };
+  // From HyScan: words a hex can spell (SeymourAnalyzer's weight system), longest first; runs of one character (555586 -> 4).
+  const WORDS = ['DECADE', 'FACADE', 'DEFACE', 'BEADED', 'DABBED', 'BEDDED', 'BEEFED', 'DEEDED', 'ADDED', 'CEDED', 'DECAF', 'FACED', 'FADED',
+    'ACED', 'BABE', 'BEAD', 'BEEF', 'CAFE', 'DEAD', 'DEAF', 'DEED', 'FACE', 'FADE', 'FEED', 'ACE', 'ADD', 'BAD', 'BED', 'BEE', 'CAB', 'CAD', 'DAB', 'DAD', 'FED', 'FEE'];
+  const hexWord = (hex) => WORDS.find((w) => hex.includes(w)) || null;
+  const hexRun = (hex) => Math.max(...hex.match(/(.)\1*/g).map((x) => x.length));
+  const hue = (hex) => { // for sorting by colour: greys after the colours, dark to light
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    if (d < 0.08) return 400 + max;
+    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+  // Colour families for a plain word ("blue", "bleu"): every piece whose hex falls in that family.
+  const FAMILIES = { red: ['Red', 'E53935', 'rouge'], orange: ['Orange', 'FB8C00', 'orange'], yellow: ['Yellow', 'FDD835', 'jaune'], green: ['Green', '43A047', 'vert'],
+    cyan: ['Cyan', '00ACC1', 'turquoise'], blue: ['Blue', '1E88E5', 'bleu'], purple: ['Purple', '8E24AA', 'violet'], pink: ['Pink', 'EC407A', 'rose'],
+    brown: ['Brown', '6D4C41', 'marron'], black: ['Black', '111111', 'noir'], white: ['White', 'F2F2F2', 'blanc'], grey: ['Grey', '9E9E9E', 'gray', 'gris'] };
+  const family = (hex) => {
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    if (l < 0.1) return 'black';
+    if (l > 0.92) return 'white';
+    if (s < 0.15 || d < 0.08) return l < 0.25 ? 'black' : l > 0.8 ? 'white' : 'grey';
+    const h = hue(hex);
+    if (h >= 15 && h < 45 && l < 0.4) return 'brown';
+    return h < 15 || h >= 345 ? 'red' : h < 45 ? 'orange' : h < 70 ? 'yellow' : h < 165 ? 'green' : h < 195 ? 'cyan' : h < 260 ? 'blue' : h < 290 ? 'purple' : 'pink';
+  };
+  // A colour typed in the Colour filter: a family word, a hex, an exact target / fade name, or part of names ("dragon").
+  const resolveColor = (text, ...maps) => {
+    const t = String(text || '').trim(), h = t.replace(/^#/, '').toUpperCase(), l = t.toLowerCase();
+    const fam = Object.keys(FAMILIES).find((k) => FAMILIES[k].some((w, i) => i !== 1 && w.toLowerCase() === l));
+    if (fam) return { name: FAMILIES[fam][0], hex: FAMILIES[fam][1], family: fam };
+    if (/^[0-9A-F]{6}$/.test(h)) return { name: '#' + h, hex: h, targets: [{ name: '#' + h, hex: h }] };
+    if (!l) return null;
+    const hits = [];
+    for (const m of maps) for (const [name, hex] of Object.entries(m)) {
+      const n = name.toLowerCase();
+      if (n === l) return { name, hex, targets: [{ name, hex }] };
+      if (n.includes(l)) hits.push({ name, hex });
+    }
+    return hits.length ? { name: `"${t}"`, hex: hits[0].hex, targets: hits } : null;
+  };
+  // Search box: name, hex, place or id; a 6-character hex with x as "any character" (CxCxCx) matches those positions only.
+  const matchPiece = (p, q) => {
+    const h = String(q).replace(/^#/, '');
+    if (/^[0-9a-fx]{6}$/i.test(h) && /x/i.test(h)) return new RegExp('^' + h.replace(/x/gi, '.') + '$', 'i').test(p.hex);
+    return !q || [p.name, p.hex, '#' + p.hex, p.where, p.uuid].some((v) => String(v || '').toLowerCase().includes(q));
   };
   const hexPattern = (h) => (h[0] === h[1] && h[2] === h[3] && h[4] === h[5] ? 'paired' : h[0] === h[3] && h[1] === h[4] && h[2] === h[5] ? 'repeating'
     : h[0] === h[5] && h[1] === h[4] && h[2] === h[3] ? 'palindrome' : h[0] === h[2] && h[2] === h[4] ? 'AxBxCx' : null);
@@ -371,7 +406,19 @@
         stars: ea.upgrade_level ?? ea.dungeon_item_level ?? 0, gems: Object.keys(ea.gems || {}).filter((k) => !k.endsWith('_gem') && k !== 'unlocked_slots').length, made: ea.timestamp ?? null } }];
   });
 
-  const api = { neuItem, hypItem, hexLab, deltaE, hexTier, pieceType, analyzeHex, searchHex, exportLines, hexPattern, pieceKind, SEYMOUR_IDS, readNbt, leatherPieces, SB_EPOCH, SB_MONTHS, sbTime, sbDate, HYP_EVENTS, hypOccurrences, mayorTerm, tzOffset, zonedMs, shiftTz, eventMin, parseDhm, fmtDhm, DICE, diceResult, sellFees, splitBuy, candles, buckets, qfPct, forgeEnd, secText, UNIT_MS, SB_YEAR_ANCHOR, SB_YEAR_MIN, fmt, signed, parse, stepAt, splitMin, everyText, todoState, occurrences };
+  // Colour wheel <-> hex (from HyScan): hue in degrees, saturation and value 0..1.
+  const hexHsv = (hex) => {
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.replace('#', '').slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: h * 60, s: max ? d / max : 0, v: max };
+  };
+  const hsvHex = (h, s, v) => {
+    const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return '#' + [5, 3, 1].map((n) => Math.round(f(n) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+  };
+
+  const api = { hexHsv, hsvHex, neuItem, hypItem, hexLab, deltaE, hexTier, pieceType, analyzeHex, exportLines, WORDS, hexWord, hexRun, hue, FAMILIES, family, resolveColor, matchPiece, hexPattern, pieceKind, SEYMOUR_IDS, readNbt, leatherPieces, SB_EPOCH, SB_MONTHS, sbTime, sbDate, HYP_EVENTS, hypOccurrences, mayorTerm, tzOffset, zonedMs, shiftTz, eventMin, parseDhm, fmtDhm, DICE, diceResult, sellFees, splitBuy, candles, buckets, qfPct, forgeEnd, secText, UNIT_MS, SB_YEAR_ANCHOR, SB_YEAR_MIN, fmt, signed, parse, stepAt, splitMin, everyText, todoState, occurrences };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.L = api;
 })(this);

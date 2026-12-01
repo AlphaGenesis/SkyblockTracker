@@ -42,6 +42,9 @@ const P = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
   filter: '<path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+  rows: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
+  fade: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>',
   zoomIn: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5"/>',
   zoomOut: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8.5 11h5"/>',
   peek: '<circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L20 20"/><circle cx="10" cy="8.8" r="1.8"/><path d="M7.2 13a3.2 3.2 0 0 1 5.6 0"/>',
@@ -169,7 +172,7 @@ function save() {
 function commit() { save(); render(); }
 
 /* ---------- ui state ---------- */
-const ui = { collTab: 'pieces', setRef: null, setCat: null, collPick: new Set(), collSel: { slot: new Set(), kind: new Set(), pat: false, gone: false }, collOpen: false, sort: { key: 'date', dir: -1 }, pOpen: false, catsOpen: true, view: 'inv', cat: 'all', tab: 'all', q: '', sel: new Set(), anchor: new Date(), calMode: 'week', passiveOpen: false };
+const ui = { collTab: 'pieces', setRef: null, setCat: null, collPick: new Set(), cf: null, cfPop: false, sortPop: false, collNav: false, sort: { key: 'date', dir: -1 }, pOpen: false, catsOpen: true, view: 'inv', cat: 'all', tab: 'all', q: '', sel: new Set(), anchor: new Date(), calMode: 'week', passiveOpen: false };
 const ROW = 48; // px per hour in the week grid
 
 const derive = (f) => {
@@ -274,7 +277,8 @@ function sideHtml() {
         <button type="button" class="pnew createcat" data-act="newCat">${ic(P.plus, 15, 2)}Create category</button>` : ''}
     </div>
     ${navBtn(ui.view === 'dice', P.dice, 'Dice', `<span class="count">${myDice().filter((d) => !d.end).length}</span>`, 'data-act="nav" data-view="dice"')}
-    ${navBtn(ui.view === 'coll', P.skins, 'Collection', `<span class="count">${Object.values(db.coll.pieces).filter((x) => !x.gone).length}</span>`, 'data-act="nav" data-view="coll"')}
+    <div class="allrow">${navBtn(ui.view === 'coll' && !collTierOnly(), P.skins, 'Collection', `<span class="count">${Object.values(db.coll.pieces).filter((x) => !x.gone).length}</span>`, 'data-act="nav" data-view="coll"')}<button type="button" class="iconbtn fold" data-act="collNavFold" aria-expanded="${ui.collNav}" aria-label="${ui.collNav ? 'Collapse' : 'Expand'} tiers">${ic(ui.collNav ? P.chevUp : P.chevDown, 15, 2)}</button></div>
+    ${ui.collNav ? `<div class="sub">${[0, 1, 2, 3].map((t) => navBtn(ui.view === 'coll' && collTierOnly() === t + 1, '', `<span class="dot" style="--k:var(--t${t})"></span>Tier ${t}`, `<span class="count">${Object.values(db.coll.pieces).filter((x) => !x.gone && x.kind === 'Seymour' && (hexMatch(x.hex)?.tier ?? 3) === t).length}</span>`, `data-act="collTier" data-v="${t}"`)).join('')}</div>` : ''}
     ${navBtn(ui.view === 'history', P.history, 'History', `<span class="count">${flips.filter((f) => f.sold).length}</span>`, 'data-act="nav" data-view="history"')}
     <div class="group">
       ${navBtn(ui.view === 'cal', P.cal, 'Calendar', `<span class="hint">${nToday} today</span>`, 'data-act="nav" data-view="cal"')}
@@ -986,6 +990,15 @@ let dataPath = '';
 function viewSettings() {
   return `
   <div class="top"><div><h1>Settings</h1><p>Your data file, time zone, selling fees and updates. Profiles and categories are in the sidebar.</p></div></div>
+  <section class="panel"><h2>Theme</h2>
+    <div class="themepick">
+      <div class="wheel" id="wheel" role="slider" tabindex="0" aria-label="Theme colour: drag on the wheel, or left and right arrows" aria-valuemin="0" aria-valuemax="360" aria-valuenow="${Math.round(L.hexHsv(theme()).h)}" aria-valuetext="${theme()}"><span class="knob" id="wheelKnob" style="${knobPos()}"></span></div>
+      <div class="themeside">
+        <div class="themes" role="radiogroup" aria-label="Ready-made colours">${THEMES.map(([n, h]) => `<button type="button" role="radio" data-act="setTheme" data-v="${h}" style="--c:${h}" aria-checked="${h === theme()}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
+        <label class="hexin"><span class="sw"></span><input id="themeHex" value="${theme()}" maxlength="7" aria-label="Theme colour in hex"></label>
+      </div></div>
+    <span class="small muted">Drag on the wheel (hue around, intensity towards the edge), type a #hex, or pick a ready-made colour. The whole app follows it.</span>
+  </section>
   <section class="panel"><h2>Data</h2>
     <span class="small muted">Everything is saved in one JSON file. To edit it by hand: open the folder, edit <b>data.json</b>, save it, then click Reload. Don't change anything in the app while you edit, or the app will overwrite your edits. A copy of the previous version is kept as data.json.bak.</span>
     <code style="padding:10px 12px;border-radius:10px;background:var(--field);border:1px solid var(--fieldline);user-select:text;word-break:break-all">${esc(dataPath)}</code>
@@ -1130,21 +1143,82 @@ function leatherSrc(t, hex) {
   return url;
 }
 const leatherIcon = (x, size = 32) => { const src = leatherSrc(L.pieceType(x.name) || 'chestplate', x.hex); return src ? `<img class="pix lth" src="${src}" alt="" width="${size}" height="${size}">` : `<span class="lth" style="width:${size}px;height:${size}px"></span>`; };
-const KIND_ORDER = ['OG Fairy', 'Crystal', 'Fairy', 'Spook', 'Exotic', 'Bleached', 'T0', 'T1', 'T2', 'T3'];
+// Collection filters, as in HyScan: tiers, types and hex rarities add up; piece, colour and the search narrow that down.
+const COLL_TYPES = ['OG Fairy', 'Crystal', 'Fairy', 'Spook', 'Exotic', 'Bleached'];
+const RARE = { // hex rarities, Seymour pieces only: [name, group, test(row, hexCount)]
+  paired: ['Paired (AABBCC)', 'Hex patterns', (r) => r.patt === 'paired'], repeating: ['Repeating (ABCABC)', 'Hex patterns', (r) => r.patt === 'repeating'],
+  palindrome: ['Palindrome (ABCCBA)', 'Hex patterns', (r) => r.patt === 'palindrome'], axbxcx: ['AxBxCx', 'Hex patterns', (r) => r.patt === 'AxBxCx'],
+  quad: ['Quad (4 in a row, 555586)', 'Runs', (r) => L.hexRun(r.x.hex) === 4], quint: ['Quint (5 in a row, 555558)', 'Runs', (r) => L.hexRun(r.x.hex) === 5],
+  mono: ['Sextuple (6 in a row, 555555)', 'Runs', (r) => L.hexRun(r.x.hex) === 6],
+  word: ['Word in the hex (FADE, DEAD…)', 'Other rarities', (r) => !!L.hexWord(r.x.hex)], exact: ['1:1 exact (ΔE 0)', 'Other rarities', (r) => r.m?.hex === r.x.hex],
+  dupe: ['Duplicates (same hex)', 'Other rarities', (r, n) => n.get(r.x.hex) > 1],
+};
+const RARE_GROUPS = [...new Set(Object.values(RARE).map((x) => x[1]))];
+const COLL_SORTS = { recent: 'Recently seen', color: 'Colour', name: 'Name', de: 'ΔE · closest first' };
+const collFilters = () => (ui.cf = ui.cf || { tiers: new Set(), kinds: new Set(), rare: new Set(), slots: new Set(), gone: false, color: '', open: new Set() });
+const nFilters = (F) => F.tiers.size + F.kinds.size + F.rare.size + F.slots.size + (F.gone ? 1 : 0) + (F.color ? 1 : 0);
+const COLOR_NAMES = () => [...Object.entries(SEY_TARGETS).map(([n, h]) => [n, h, 'target']), ...(useFades() ? Object.entries(SEY_FADES).map(([n, h]) => [n, h, 'fade']) : [])];
+function colorSuggest(q) { // families first, then targets and fades whose name contains the text
+  q = q.trim().toLowerCase();
+  const fams = Object.values(L.FAMILIES).filter((f) => !q || f.some((w, i) => i !== 1 && w.toLowerCase().startsWith(q)));
+  const names = q ? COLOR_NAMES().filter(([n]) => n.toLowerCase().includes(q)).slice(0, 30) : [];
+  const li = (value, hex, note) => `<li role="option" data-color="${esc(value)}" style="--c:#${hex}"><i></i>${esc(value)}${note ? `<small>${note}</small>` : ''}</li>`;
+  return (fams.length ? '<li class="sep" role="presentation">Families · every piece</li>' + fams.map((f) => li(f[0], f[1], '')).join('') : '')
+    + (names.length ? '<li class="sep" role="presentation">Targets · ΔE ≤ 5</li>' + names.map(([n, h, t]) => li(n, h, t)).join('') : '');
+}
+function collRows() { // every piece on screen, with its analysis, then filtered and sorted
+  const F = collFilters(), q = ui.q.trim().toLowerCase(), c = db.prefs.coll;
+  const all = Object.values(viewPieces()).map((x) => {
+    const m = hexMatch(x.hex), sey = x.kind === 'Seymour';
+    const patt = sey ? L.hexPattern(x.hex) : null, word = sey ? L.hexWord(x.hex) : null, run = sey ? L.hexRun(x.hex) : 0;
+    return { x, m, label: pieceLabel(x), slot: L.pieceType(x.name) || 'chestplate', tier: sey ? m?.tier ?? 3 : null, patt,
+      pat: patt || (word && 'word ' + word) || ({ 4: 'quad', 5: 'quint', 6: 'sextuple' })[run] || null }; // hex rarities only mean something on Seymour pieces
+  });
+  const n = new Map(); for (const r of all) n.set(r.x.hex, (n.get(r.x.hex) || 0) + 1);
+  const anyType = F.tiers.size || F.kinds.size || F.rare.size;
+  let rows = all.filter((r) => (F.gone || !r.x.gone) && (!F.slots.size || F.slots.has(r.slot)) && L.matchPiece(r.x, q)
+    && (!anyType || F.kinds.has(r.x.kind) || (r.x.kind === 'Seymour' && (F.tiers.has(r.tier) || [...F.rare].some((k) => RARE[k][2](r, n))))));
+  const col = F.color ? L.resolveColor(F.color, SEY_TARGETS, useFades() ? SEY_FADES : {}) : null;
+  if (col?.family) rows = rows.filter((r) => L.family(r.x.hex) === col.family);
+  else if (col?.targets) rows = rows.map((r) => { // closest of the matching targets, within T2; shown as the card's "Search" line
+    let best = null;
+    for (const t of col.targets) { const d = L.deltaE(r.x.hex, t.hex); if (!best || d < best.dE) best = { ...t, dE: d }; }
+    if (!best || best.dE > 5) return null;
+    const abs = [0, 2, 4].reduce((a, i) => a + Math.abs(parseInt(r.x.hex.slice(i, i + 2), 16) - parseInt(best.hex.slice(i, i + 2), 16)), 0);
+    return { ...r, m: { ...best, abs, tier: L.hexTier(best.dE), fade: false }, hit: true };
+  }).filter(Boolean);
+  const sort = c.sort || 'recent', byDe = (a, b) => (a.m?.dE ?? 99) - (b.m?.dE ?? 99);
+  rows.sort(col?.targets ? byDe : sort === 'color' ? (a, b) => L.hue(a.x.hex) - L.hue(b.x.hex) : sort === 'name' ? (a, b) => a.x.name.localeCompare(b.x.name)
+    : sort === 'de' ? (a, b) => (a.x.kind === 'Seymour' ? 0 : 1) - (b.x.kind === 'Seymour' ? 0 : 1) || byDe(a, b) : (a, b) => String(b.x.seen || '').localeCompare(String(a.x.seen || '')));
+  return { all, rows, col };
+}
+const cfToggle = (k, v) => { const set = collFilters()[k]; set.has(v) ? set.delete(v) : set.add(v); render(); };
+function filterPop() {
+  const F = collFilters(), box = (act, v, on, dot, label) => `<button type="button" role="checkbox" data-act="${act}" data-v="${esc(v)}" aria-checked="${on}"><span class="check"></span>${dot ? `<span class="dot" style="--k:${dot}"></span>` : ''}${esc(label)}</button>`;
+  const tree = RARE_GROUPS.map((g) => {
+    const keys = Object.keys(RARE).filter((k) => RARE[k][1] === g), on = keys.filter((k) => F.rare.has(k)).length, open = F.open.has(g);
+    return `<div class="grp"><button type="button" role="checkbox" data-act="cfGroup" data-v="${esc(g)}" aria-checked="${!on ? 'false' : on === keys.length ? 'true' : 'mixed'}"><span class="check"></span>${esc(g)}</button>`
+      + `<button type="button" class="fold" data-act="cfFold" data-v="${esc(g)}" aria-expanded="${open}" aria-label="Pick among ${esc(g)}">${ic(P.chevDown, 14, 2)}</button></div>`
+      + (open ? `<div class="kids">${keys.map((k) => box('cfRare', k, F.rare.has(k), '', RARE[k][0])).join('')}</div>` : '');
+  }).join('');
+  return `<div class="pop" id="filterPop" role="dialog" aria-label="Filters">
+    <div class="pophead"><span>${ic(P.filter, 17)}Filters</span><button type="button" class="btn ghost sm" data-act="cfReset">Reset</button></div>
+    <div class="popcols"><div class="popcol">
+      <div class="popsec"><h4>Tier</h4><div class="checks">${[0, 1, 2, 3].map((t) => box('cfTier', t, F.tiers.has(t), `var(--t${t})`, 'Tier ' + t)).join('')}</div></div>
+      <div class="popsec"><h4>Type</h4><div class="checks">${COLL_TYPES.map((k) => box('cfKind', k, F.kinds.has(k), KIND_DOT[k], k)).join('')}</div></div>
+      <div class="popsec"><h4>Hex rarities <small class="muted">· Seymour</small></h4><div class="checks tree">${tree}</div></div>
+    </div><div class="popcol">
+      <div class="popsec"><h4>Colour</h4><div class="pick colorpick"><span class="swatch ${F.color ? 'on' : ''}" style="--c:${F.color ? '#' + (L.resolveColor(F.color, SEY_TARGETS, useFades() ? SEY_FADES : {})?.hex || '0000') : 'transparent'}"></span>
+        <input id="collColor" value="${esc(F.color)}" placeholder="Colour, target or #hex" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="colorMenu">
+        <ul class="menu" id="colorMenu" role="listbox" hidden></ul></div></div>
+      <div class="popsec"><h4>Piece</h4><div class="checks">${['helmet', 'chestplate', 'leggings', 'boots'].map((t) => box('cfSlot', t, F.slots.has(t), '', t[0].toUpperCase() + t.slice(1))).join('')}</div></div>
+      <div class="popsec"><h4>Other</h4><div class="checks">${box('cfGone', 1, F.gone, '', 'Pieces no longer found')}</div></div>
+    </div></div></div>`;
+}
+const KIND_DOT = { 'OG Fairy': '#ff6bd6', Crystal: '#c9a7ff', Fairy: '#ff8ac4', Spook: '#a14bd6', Exotic: 'var(--accent)', Bleached: '#c08a5a' };
 function viewColl() {
-  const c = db.prefs.coll, q = ui.q.trim().toLowerCase();
-  const all = Object.values(viewPieces()).map((x) => ({ x, label: pieceLabel(x), m: hexMatch(x.hex), pat: x.kind === 'Seymour' ? L.hexPattern(x.hex) : null })); // patterns: Seymour pieces only
-  all.forEach((r) => (r.slot = L.pieceType(r.x.name) || 'chestplate'));
-  // Checked boxes: any of them inside a group, every group with a box checked must match. The search also finds pieces within T2 of a target named like it.
-  const F = ui.collSel, pool = all.filter((r) => F.gone || !r.x.gone);
-  const shown = pool.filter((r) => (!F.slot.size || F.slot.has(r.slot)) && (!F.kind.size || F.kind.has(r.label)) && (!F.pat || r.pat)).flatMap((r) => {
-    if (!q || r.x.name.toLowerCase().includes(q) || r.x.hex.toLowerCase().includes(q.replace('#', ''))) return [r];
-    const s = L.searchHex(r.x.hex, q, SEY_TARGETS, useFades() ? SEY_FADES : {});
-    return s ? [{ ...r, m: s, hit: true }] : [];
-  }).sort((a, b) => KIND_ORDER.indexOf(a.label) - KIND_ORDER.indexOf(b.label) || (a.m?.dE ?? 99) - (b.m?.dE ?? 99));
-  const nSel = F.slot.size + F.kind.size + F.pat + F.gone;
-  const box = (g, v, label, n) => `<label class="fchk"><input type="checkbox" data-act="collTog" data-g="${g}" data-v="${esc(v)}" ${(g === 'pat' || g === 'gone' ? F[g] : F[g].has(v)) ? 'checked' : ''}><span>${esc(label)}</span><small>${n}</small></label>`;
-  const nOf = (f) => pool.filter(f).length;
+  const c = db.prefs.coll, q = ui.q.trim().toLowerCase(), F = collFilters();
+  const { all, rows: shown } = collRows(), nf = nFilters(F), layout = c.layout || 'grid';
   const showMade = c.made !== false, showPrice = c.price !== false;
   const mods = (m) => pieceMods(m, showMade).map(([k, v]) => `${k}: ${v}`).join(' · ');
   const card = ({ x, label, m, pat, hit }) => `<article class="pcard ${x.kind === 'Seymour' ? 'bg-' + tierCls(hexMatch(x.hex)) : ''} ${x.gone ? 'gonerow' : ''} ${ui.collPick.has(x.uuid) ? 'picked' : ''}" data-act="collPick" data-id="${esc(x.uuid)}">
@@ -1163,32 +1237,29 @@ function viewColl() {
       ${showPrice && !ui.peek ? `<button type="button" class="pricebtn ${x.price != null ? 'set' : ''}" data-act="collPrice" data-id="${esc(x.uuid)}" title="${x.price != null ? 'Edit the buy price' : 'Add a buy price'}" aria-label="Buy price of ${esc(x.name)}${x.price != null ? ': ' + fmt(x.price) : ''}">${x.price != null ? fmt(x.price) + ' ' : ''}<b>$</b></button>` : ''}
       ${x.gone ? `<button type="button" class="iconbtn" style="opacity:1" data-act="collForget" data-id="${esc(x.uuid)}" aria-label="Forget ${esc(x.name)}">${ic(P.trash, 15)}</button>` : ''}</div>
   </article>`;
-  const status = ui.collTab === 'pieces' && q ? `"${q}" also finds pieces within T2 of a target with that name`
-    : coll.busy ? 'Scanning…' : [db.coll.at && 'Last scan ' + shortDate(db.coll.at) + ' ' + hm(new Date(db.coll.at)), db.coll.msg || (c.key ? 'Click Refresh to scan.' : 'Open Settings to link your account, or Refresh to read SeymourAnalyzer.')].filter(Boolean).join(' · ');
+  const status = coll.busy ? 'Scanning…' : [db.coll.at && 'Last scan ' + shortDate(db.coll.at) + ' ' + hm(new Date(db.coll.at)), db.coll.msg || (c.key ? 'Click Refresh to scan.' : 'Open Settings to link your account, or Refresh to read SeymourAnalyzer.')].filter(Boolean).join(' · ');
   const tabs = `<div class="seg" role="tablist" aria-label="Collection view">${[['pieces', 'Pieces', shown.length], ['sets', 'Set builder', '']].map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${ui.collTab === k}" data-act="collTab" data-v="${k}">${l}${n !== '' ? `<span>${n}</span>` : ''}</button>`).join('')}</div>`;
   return `
-  <div class="top" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><h1>Collection</h1><p>Your rare leather armor, sorted by type and tier. Dyed pieces are left out.</p>
+  <div class="top" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><h1>Collection</h1><p>Your rare leather armor, sorted by type and tier. Dyed pieces are left out.</p><p class="small muted ell" role="status" title="${esc(status)}" style="margin-top:4px">${esc(status)}</p>
       <div class="cafes">${[['exotic', 'Exotic Café'], ['seymour', 'Seymour Café'], ['crystal', 'Crystal Café']].map(([k, l]) => `<button type="button" class="cafe" data-act="openLink" data-v="${k}" title="Open the ${l} Discord">${ic(P.link, 14)}${l}</button>`).join('')}</div></div>
     <div style="display:flex;gap:8px;flex:none"><button type="button" class="btn ghost" data-act="collPeek">${ic(P.peek, 17)}Check player inventory</button>
     <button type="button" class="btn ghost" data-act="collAccount">${ic(P.gear, 17)}Settings</button></div></div>
   ${ui.peek ? `<div class="pickbar peekbar">${ic(P.peek, 17)}<b>${esc(ui.peek.name)}</b><span class="small">${ui.peek.busy ? 'Scanning their inventories…' : ui.peek.err ? esc(ui.peek.err) : `${Object.keys(ui.peek.pieces || {}).length} rare pieces · shown for now, not added to your collection`}</span><span class="grow"></span>
     <button type="button" class="btn sm" data-act="collPeekEnd">Back to my collection</button></div>` : ''}
   <div class="ctool">${tabs}
-    ${ui.collTab === 'pieces' ? `<button type="button" class="btn ghost" data-act="collOpen" aria-expanded="${ui.collOpen}" aria-controls="collfilters">${ic(P.filter, 17)}Filters${nSel ? ` <span class="pill kind">${nSel}</span>` : ''}</button>
-    ${nSel ? '<button type="button" class="link" data-act="collClear">Clear filters</button>' : ''}` : ''}
-    <span class="grow"></span><span class="small muted ell cstatus" role="status" title="${esc(status)}">${esc(status)}</span>
+    ${ui.collTab === 'pieces' ? `<div class="pick" id="filterPick"><button type="button" class="pickbtn ${nf ? 'on' : ''}" data-act="cfOpen" aria-expanded="${!!ui.cfPop}" aria-controls="filterPop">${ic(P.filter, 16)}Filters${nf ? `<span class="badge">${nf}</span>` : ''}${ic(P.chevDown, 14, 2)}</button>${ui.cfPop ? filterPop() : ''}</div>
+    <div class="pick" id="sortPick"><button type="button" class="pickbtn" data-act="sortOpen" aria-haspopup="listbox" aria-expanded="${!!ui.sortPop}"><span class="muted">Sort:</span> ${COLL_SORTS[c.sort || 'recent']}${ic(P.chevDown, 14, 2)}</button>
+      ${ui.sortPop ? `<ul class="menu" role="listbox" aria-label="Sort by">${Object.entries(COLL_SORTS).map(([k, l]) => `<li role="option" data-act="collSort" data-v="${k}" aria-selected="${(c.sort || 'recent') === k}"><span class="check"></span>${l}</li>`).join('')}</ul>` : ''}</div>
+    <button type="button" class="pickbtn" data-act="collFades" aria-pressed="${useFades()}" title="Fades: fade dyes count as target colours">${ic(P.fade, 16)}Fades</button>` : ''}
+    <span class="grow"></span>
+    ${ui.collTab === 'pieces' ? `<div class="seg" role="group" aria-label="Layout">${[['grid', 'Cards', P.all], ['list', 'List', P.list], ['compact', 'Compact', P.rows]].map(([k, l, icon]) => `<button type="button" data-act="collLayout" data-v="${k}" aria-pressed="${layout === k}" title="${l}" aria-label="${l}">${ic(icon, 16)}</button>`).join('')}</div>` : ''}
     <button type="button" class="iconbtn refresh ${coll.busy ? 'spin' : ''}" data-act="collRefresh" ${coll.busy ? 'disabled' : ''} title="Refresh: scan your inventories and SeymourAnalyzer" aria-label="${coll.busy ? 'Scanning' : 'Refresh'}">${ic(P.repeat, 18, 2)}</button></div>
   ${ui.collTab === 'pieces' && ui.collPick.size ? `<div class="pickbar"><b>${ui.collPick.size} selected</b><span class="small muted">Copied as aligned lines for a sales post</span><span class="grow"></span>
     <button type="button" class="btn sm" data-act="collCopy">${ic(P.copy, 15)}Copy list</button><button type="button" class="btn ghost sm" data-act="collPickAll">Select all shown</button><button type="button" class="link" data-act="collPickNone">Clear</button></div>` : ''}
-  ${ui.collTab === 'sets' ? setsHtml(all.filter((r) => !r.x.gone)) : `${ui.collOpen ? `<section class="panel fpanel" id="collfilters">
-    <div><span class="flabel">Piece</span><div class="fgrid">${['helmet', 'chestplate', 'leggings', 'boots'].map((t) => box('slot', t, t[0].toUpperCase() + t.slice(1), nOf((r) => r.slot === t))).join('')}</div></div>
-    <div><span class="flabel">Type</span><div class="fgrid">${KIND_ORDER.map((k) => box('kind', k, k, nOf((r) => r.label === k))).join('')}</div></div>
-    <div><span class="flabel">Other</span><div class="fgrid">${box('pat', '1', 'Hex patterns only', nOf((r) => r.pat))}${box('gone', '1', 'Include pieces no longer found', all.filter((r) => r.x.gone).length)}
-      <label class="fchk" title="Match hexes against fade dye stages too, like SeymourAnalyzer's fade option"><input type="checkbox" data-act="collFades" ${useFades() ? 'checked' : ''}><span>Include fade dyes</span></label></div></div>
-  </section>` : ''}
-  ${shown.length ? `<div class="pgrid">${shown.map(card).join('')}</div>` : `<section class="panel"><span class="small muted">${all.length ? 'No piece matches these filters.' : 'Nothing here yet. Click Refresh.'}</span></section>`}`}`;
+  ${ui.collTab === 'sets' ? setsHtml(all.filter((r) => !r.x.gone)) : `  ${shown.length ? `<div class="pgrid ${layout}">${shown.map(card).join('')}</div>` : `<section class="panel"><span class="small muted">${all.length ? 'No piece matches these filters.' : 'Nothing here yet. Click Refresh.'}</span></section>`}`}`;
 }
 // SeymourAnalyzer's highlight colors: normal T0 red, T1 pink, T2 orange; fade T0 blue, T1 light blue, T2 yellow.
+const collTierOnly = () => { const F = ui.cf; return F && F.tiers.size === 1 && nFilters(F) === 1 ? [...F.tiers][0] + 1 : 0; }; // a sidebar tier is open (0 = none)
 const viewPieces = () => ui.peek?.pieces || db.coll.pieces; // a checked player's pieces replace yours on screen only
 const pieceWhere = (x) => x.where || (x.src === 'mod' ? 'SeymourAnalyzer' : '');
 const tierCls = (m) => (m && m.tier <= 2 ? `tc-${m.fade ? 'f' : 'n'}${m.tier}` : 'tc-3');
@@ -2130,9 +2201,17 @@ const flipOf = (b) => byId(db.flips, b.dataset.id);
 const A = {
   nav: (b) => { ui.view = b.dataset.view; if (b.dataset.cat) ui.cat = b.dataset.cat; ui.q = ''; $('#q').value = ''; ui.sel.clear(); render(); },
   tab: (b) => { ui.tab = b.dataset.v; render(); },
-  collOpen: () => { ui.collOpen = !ui.collOpen; render(); },
-  collClear: () => { ui.collSel = { slot: new Set(), kind: new Set(), pat: false, gone: false }; render(); },
-  collTog: (b) => { const F = ui.collSel, g = b.dataset.g; if (g === 'pat' || g === 'gone') F[g] = !F[g]; else F[g].has(b.dataset.v) ? F[g].delete(b.dataset.v) : F[g].add(b.dataset.v); render(); $(`[data-act=collTog][data-g="${g}"][data-v="${b.dataset.v}"]`)?.focus(); },
+  cfOpen: () => { ui.cfPop = !ui.cfPop; ui.sortPop = false; render(); },
+  sortOpen: () => { ui.sortPop = !ui.sortPop; ui.cfPop = false; render(); },
+  collSort: (b) => { db.prefs.coll.sort = b.dataset.v; ui.sortPop = false; commit(); },
+  collLayout: (b) => { db.prefs.coll.layout = b.dataset.v; commit(); },
+  cfTier: (b) => cfToggle('tiers', +b.dataset.v), cfKind: (b) => cfToggle('kinds', b.dataset.v), cfRare: (b) => cfToggle('rare', b.dataset.v), cfSlot: (b) => cfToggle('slots', b.dataset.v),
+  cfGone: () => { const F = collFilters(); F.gone = !F.gone; render(); },
+  cfFold: (b) => { const o = collFilters().open; o.has(b.dataset.v) ? o.delete(b.dataset.v) : o.add(b.dataset.v); render(); },
+  cfGroup: (b) => { const F = collFilters(), keys = Object.keys(RARE).filter((k) => RARE[k][1] === b.dataset.v), every = keys.every((k) => F.rare.has(k)); keys.forEach((k) => (every ? F.rare.delete(k) : F.rare.add(k))); render(); },
+  cfReset: () => { ui.cf = null; collFilters(); ui.cfPop = true; render(); },
+  collTier: (b) => { ui.view = 'coll'; ui.collTab = 'pieces'; ui.cf = null; collFilters().tiers.add(+b.dataset.v); render(); },
+  collNavFold: () => { ui.collNav = !ui.collNav; render(); },
   collRefresh: () => collRefresh(),
   collAccount: () => collAccountModal(),
   openLink: (b) => (T ? T.core.invoke('open_link', { site: b.dataset.v }).catch((e) => alert('Could not open the browser: ' + e)) : window.open(LINKS[b.dataset.v], '_blank', 'noopener')),
@@ -2149,7 +2228,9 @@ const A = {
   collPeek: () => collPeekModal(),
   collPeekEnd: () => { ui.peek = null; ui.collPick.clear(); ui.setRef = null; render(); },
   setTier: (b) => { const n = +b.dataset.v, t = new Set(db.prefs.coll.setTiers || [0, 1, 2, 3]); t.has(n) ? t.delete(n) : t.add(n); db.prefs.coll.setTiers = [...t].sort(); commit(); },
+  setTheme: (b) => { db.prefs.theme = b.dataset.v; applyTheme(); commit(); },
   collFades: () => { db.prefs.coll.fades = !useFades(); commit(); },
+
   setCat: (b) => { ui.setCat = ui.setCat === b.dataset.v ? null : b.dataset.v; render(); },
   setTarget: (b) => { ui.setRef = { hex: b.dataset.h, name: b.dataset.n }; render(); },
   collSet: (b) => { if (b.closest('#modal')) closeModal(); ui.setRef = { uuid: b.dataset.id }; ui.collTab = 'sets'; render(); },
@@ -2311,6 +2392,39 @@ function saveCatOrder(ids) {
   commit();
 }
 const saveCalOrder = (keys) => { db.prefs.calOrder = keys; commit(); };
+// Theme (from HyScan): one accent colour, everything accented in the CSS is mixed from it.
+const THEMES = [['Ember', '#FF8A1F'], ['Ice', '#33D6F0'], ['Amethyst', '#9B6BFF'], ['Jade', '#3DDC84'], ['Pink', '#FF4FA3'], ['Ruby', '#FF4D5E'], ['Gold', '#F5C542']];
+const theme = () => db.prefs.theme || THEMES[0][1];
+const knobPos = () => { const { h, s } = L.hexHsv(theme()), a = (h * Math.PI) / 180; return `left:${50 + Math.sin(a) * s * 50}%;top:${50 - Math.cos(a) * s * 50}%`; };
+function applyTheme() { // also moves the wheel's knob in place, so dragging never redraws the page
+  document.documentElement.style.setProperty('--accent', theme());
+  const k = $('#wheelKnob'), hx = $('#themeHex');
+  if (k) k.style.cssText = knobPos();
+  if (hx && document.activeElement !== hx) hx.value = theme();
+  $$('[data-act=setTheme]').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === theme()));
+}
+// Wheel: hue is the angle from the top (clockwise, like the CSS conic gradient), intensity the distance from the centre.
+const pickAt = (w, e) => {
+  const r = w.getBoundingClientRect(), R = r.width / 2, dx = e.clientX - r.left - R, dy = e.clientY - r.top - R;
+  db.prefs.theme = L.hsvHex(((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360, Math.min(1, Math.hypot(dx, dy) / R), 1);
+  applyTheme(); // live while dragging, saved on release
+};
+document.addEventListener('pointerdown', (e) => { const w = e.target.closest?.('#wheel'); if (w) { w.setPointerCapture(e.pointerId); pickAt(w, e); } });
+document.addEventListener('pointermove', (e) => { const w = $('#wheel'); if (w?.hasPointerCapture(e.pointerId)) pickAt(w, e); });
+document.addEventListener('pointerup', (e) => { if (e.target.id === 'wheel') save(); });
+document.addEventListener('keydown', (e) => {
+  if (e.target.id !== 'wheel' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault();
+  const { h, s } = L.hexHsv(theme());
+  db.prefs.theme = L.hsvHex((h + (e.key === 'ArrowRight' ? 5 : 355)) % 360, s || 1, 1);
+  applyTheme(); save();
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'themeHex') return;
+  const v = '#' + e.target.value.trim().replace(/^#/, '').toUpperCase();
+  if (!/^#[0-9A-F]{6}$/.test(v)) { e.target.value = theme(); return; } // not a colour: back to the current one
+  db.prefs.theme = v; applyTheme(); save();
+});
 // Zoom of the whole app (50% to 200%, saved): Ctrl + mouse wheel anywhere, or the buttons in the top bar.
 let zoomSave;
 const appZoom = () => db.prefs.zoom || 1;
@@ -2333,7 +2447,22 @@ document.addEventListener('wheel', (e) => {
   stepZoom(-Math.sign(e.deltaY || e.deltaX));
 }, { passive: false });
 $('.appzoom').addEventListener('click', (e) => { const b = e.target.closest('[data-zoom]'); if (b) stepZoom(+b.dataset.zoom); });
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'collColor') return;
+  const m = $('#colorMenu'); m.innerHTML = colorSuggest(e.target.value); m.hidden = !m.innerHTML; e.target.setAttribute('aria-expanded', !m.hidden);
+});
+document.addEventListener('focusin', (e) => { if (e.target.id === 'collColor') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+document.addEventListener('keydown', (e) => {
+  if (e.target.id === 'collColor' && e.key === 'Enter') { e.preventDefault(); collFilters().color = e.target.value.trim(); render(); }
+  if (e.key === 'Escape' && (ui.cfPop || ui.sortPop)) { ui.cfPop = ui.sortPop = false; render(); }
+});
+document.addEventListener('mousedown', (e) => { // a click beside an open menu closes it (filters are already applied)
+  const li = e.target.closest?.('#colorMenu [data-color]');
+  if (li) { e.preventDefault(); collFilters().color = li.dataset.color; render(); return; } // on press, so the field doesn't apply its half-typed text first
+  if ((ui.cfPop && !e.target.closest('#filterPick')) || (ui.sortPop && !e.target.closest('#sortPick'))) { ui.cfPop = ui.sortPop = false; render(); }
+});
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'collColor') { const v = e.target.value.trim(); if (v !== collFilters().color) { collFilters().color = v; render(); } return; }
   if (e.target.id !== 'sethex') return;
   const h = e.target.value.trim().replace(/^#/, '').toUpperCase();
   if (/^[0-9A-F]{6}$/.test(h)) { ui.setRef = { hex: h }; render(); $('#sethex')?.focus(); } else e.target.setCustomValidity('A hex is 6 characters, like F2DF11'), e.target.reportValidity();
@@ -2476,6 +2605,7 @@ async function installUpdate() {
 /* ---------- start ---------- */
 load().then(async () => {
   dataPath = T ? await T.core.invoke('data_file').catch((e) => 'Unknown (' + e + ')') : 'Browser storage (no file when the app runs in a browser)';
+  applyTheme();
   render();
   applyZoom();
   checkTimers(); // timers that finished while the app was closed

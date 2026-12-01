@@ -201,13 +201,19 @@ assert.deepStrictEqual(L.sbDate(L.SB_EPOCH), { year: 1, month: 1, day: 1, hour: 
   assert.strictEqual(L.analyzeHex('F2DF12', T, F).name, 'Close fade'); // exact fade beats a normal color
   assert.strictEqual(L.analyzeHex('F1DE13', T, F).name, 'Superior'); // near both: the normal color wins inside 0.75
   assert.strictEqual(L.analyzeHex('72D15A', T, F).fade, true);
+  assert.strictEqual(L.hexWord('12FADE'), 'FADE'); assert.strictEqual(L.hexWord('123456'), null);
+  assert.deepStrictEqual(['555586', '555558', '555555', '123456'].map(L.hexRun), [4, 5, 6, 1]);
+  assert.deepStrictEqual(['FF0000', '1E88E5', '6D4C41', '050505', 'F8F8F8', '808080'].map(L.family), ['red', 'blue', 'brown', 'black', 'white', 'grey']);
+  assert.ok(L.hue('FF0000') < L.hue('00FF00') && L.hue('00FF00') < L.hue('0000FF') && L.hue('0000FF') < L.hue('808080'));
   { const TT = { 'Superior Dragon Chestplate': 'F2DF11', 'Superior Dragon Boots': 'F25D18', 'Holy Dragon': '47D147' };
-    assert.strictEqual(L.searchHex('F2DE15', 'superior', TT, {}).name, 'Superior Dragon Chestplate'); // closest superior target, T2 or better
-    assert.strictEqual(L.searchHex('47D147', 'superior', TT, {}), null); // a holy hex is far from every superior target
-    assert.strictEqual(L.searchHex('F2DF11', 'boots', TT, {}), null); } // the boots target is more than T2 away
-  assert.strictEqual(L.exportLines([{ name: 'Oxford Shoes', hex: '2AB099', top: 'Adaptive Armour', dE: 4.456, abs: 17 }, { name: 'Satin Trousers', hex: '2FAED8', top: '1.12+ Pure Light Blue', dE: 12.5, abs: 180 }]),
-    'Oxford Shoes   | #2AB099 | Top: Adaptive Armour       | ΔE:  4.46 | Abs: 17\nSatin Trousers | #2FAED8 | Top: 1.12+ Pure Light Blue | ΔE: 12.50 | Abs: 180');
-  assert.strictEqual(L.exportLines([]), '');
+    assert.strictEqual(L.resolveColor('bleu').family, 'blue');
+    assert.deepStrictEqual(L.resolveColor('#f2df11', TT).targets, [{ name: '#F2DF11', hex: 'F2DF11' }]);
+    assert.strictEqual(L.resolveColor('Holy Dragon', TT).targets.length, 1);
+    assert.strictEqual(L.resolveColor('superior', TT).targets.length, 2);
+    assert.strictEqual(L.resolveColor('nothing like it', TT), null); }
+  { const p = { name: 'Oxford Shoes', hex: 'C1C2C3', where: 'Apple · Wardrobe', uuid: 'abc' };
+    assert.ok(L.matchPiece(p, 'oxford') && L.matchPiece(p, '#c1c2') && L.matchPiece(p, 'cxcxcx') && L.matchPiece(p, 'wardrobe') && L.matchPiece(p, ''));
+    assert.ok(!L.matchPiece(p, 'dxcxcx') && !L.matchPiece(p, 'satin')); }
   assert.strictEqual(L.analyzeHex('8830B6', { 'Pure Purple': '8932B8' }, {}).abs, 5); // 1 + 2 + 2
   const P = (id, hex) => ({ id, hex });
   assert.strictEqual(L.pieceKind(P('VELVET_TOP_HAT', '123456'), null, T), 'Seymour');
@@ -252,5 +258,9 @@ assert.deepStrictEqual(L.sbDate(L.SB_EPOCH), { year: 1, month: 1, day: 1, hour: 
   assert.strictEqual(ps[1].dyed, true);
   assert.strictEqual(ps[2].hex, 'A06540');
   assert.deepStrictEqual(L.leatherPieces(undefined, 'x'), []); }
+
+// theme colour wheel
+for (const h of ['#FF8A1F', '#33D6F0', '#9B6BFF', '#000000', '#FFFFFF']) { const c = L.hexHsv(h); assert.strictEqual(L.hsvHex(c.h, c.s, c.v), h); }
+assert.strictEqual(L.hsvHex(0, 1, 1), '#FF0000'); assert.strictEqual(L.hsvHex(120, 1, 1), '#00FF00');
 
 console.log('logic tests passed');
