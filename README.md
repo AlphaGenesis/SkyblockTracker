@@ -30,7 +30,9 @@ Your rare leather armor in one place. Click Refresh and the app reads your SkyBl
 - **Exotic, Crystal, Fairy, OG Fairy, Spook and Bleached** pieces are found by comparing each hex to the item's normal color. Dyed pieces are left out.
 - **Seymour pieces** are graded T0 to T3 against known armor colors, with the closest target, ΔE and absolute difference, in SeymourAnalyzer's tier colors, plus hex patterns. Fade dyes can be included or not.
 - Each card shows the piece in its exact color, its Hot Potato Books, recomb, reforge and stars, where it is, and your buy price.
-- Click a name for its item ID and its Auction House owners and sales. Filter by piece and tier, search by name, hex or target color, and select pieces to copy an aligned list for a sales post.
+- **Filters**: tier, type, hex rarities (patterns, runs, words, exact matches, duplicates), piece, and color: a family like "blue", a target name or a #hex. Sort by last seen, color, name or ΔE, and show cards, a list or compact rows.
+- The search box finds pieces by name, place or hex, with `x` for any character (`CxCxCx`).
+- Click a name for its item ID and its Auction House owners and sales, or select pieces to copy an aligned list for a sales post.
 - **Check player inventory** shows another player's rare pieces without adding them to yours.
 
 ![Collection](docs/collection.png)
@@ -67,11 +69,12 @@ To Do tasks reset on their own (every day, every few hours, or every SkyBlock ye
 
 ### And also
 - **Profiles**: each one has its own flips, dice, passive income, timers and stats. Categories, the calendar and the To Do list are shared.
+- **Theme color**: pick it on a color wheel in Settings, type a #hex, or choose a ready-made one. The whole app follows it.
 - **Zoom** the whole app with Ctrl + scroll or the buttons in the top bar.
 
 ## Install
 
-1. Download `SkyblockTracker_x.x.x_x64-setup.exe` from the [latest release](https://github.com/AlphaGenesis/SkyblockTracker/releases/latest).
+1. Download the `SkyblockTracker_…_x64-setup.exe` file from the [latest release](https://github.com/AlphaGenesis/SkyblockTracker/releases/latest).
 2. Run it.
 
 Windows may show "Windows protected your PC" because the app is not signed with a paid certificate. Click **More info**, then **Run anyway**.
