@@ -30,7 +30,7 @@ fs.writeFileSync(path.join(out, 'latest.json'), JSON.stringify({
   pub_date: new Date().toISOString(),
   platforms: { 'windows-x86_64': {
     signature: fs.readFileSync(path.join(nsis, built + '.sig'), 'utf8'),
-    url: `https://github.com/AlphaGenesis/SkyblockTracker/releases/download/v${version}/${name}`,
+    url: `https://github.com/AlphaGenesis/SkyblockTracker/releases/download/${version}/${name}`,
   } },
 }, null, 2));
-console.log(`\nDone. Create a GitHub release with tag v${version} and upload both files from:\n  ${out}`);
+console.log(`\nDone. Create a GitHub release with tag ${version} and upload both files from:\n  ${out}`);
